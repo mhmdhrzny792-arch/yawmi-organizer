@@ -1,0 +1,58 @@
+
+name: Extract Android Project
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          archive = Path("yawmi-organizer-project.zip")
+          target = Path(".")
+
+          if not archive.exists():
+              raise SystemExit("Project ZIP not found")
+
+          with zipfile.ZipFile(archive) as z:
+              files = [n for n in z.namelist() if not n.startswith("__MACOSX/")]
+              roots = {n.split("/")[0] for n in files if "/" in n}
+              strip = next(iter(roots)) if len(roots) == 1 else None
+
+              for name in files:
+                  parts = name.split("/")
+                  if strip and parts[0] == strip:
+                      parts = parts[1:]
+                  if not parts:
+                      continue
+
+                  dest = target.joinpath(*parts)
+                  if name.endswith("/"):
+                      dest.mkdir(parents=True, exist_ok=True)
+                  else:
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      dest.write_bytes(z.read(name))
+
+          print("Project extracted successfully")
+          PY
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract Android project" || echo "No changes"
+          git push
